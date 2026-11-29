@@ -114,7 +114,7 @@
       if (participantes.length < 2) return alert("Agrega al menos 2 participantes.");
       estado.textContent = "Enviando correos...";
       try {
-        const res = await fetch("http://localhost:3000/api/sortear", {
+        const res = await fetch('/sortear', {
           method: "POST",
           headers: { "Content-Type": "application/json" },
           body: JSON.stringify({
