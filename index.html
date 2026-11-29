@@ -1,0 +1,136 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Amigo Secreto Familiar 🎄</title>
+  <style>
+    body {
+      margin: 0;
+      font-family: system-ui, sans-serif;
+      background: #0f172a;
+      color: #f8fafc;
+      padding: 24px;
+    }
+    .caja {
+      max-width: 680px;
+      margin: 0 auto;
+      background: #1e293b;
+      padding: 24px;
+      border-radius: 14px;
+    }
+    label { display: block; margin-top: 12px; font-weight: 600; }
+    input, textarea {
+      width: 100%;
+      box-sizing: border-box;
+      margin-top: 6px;
+      padding: 10px;
+      border-radius: 8px;
+      border: 1px solid #334155;
+      background: #0f172a;
+      color: #f8fafc;
+    }
+    .fila { display: flex; gap: 8px; margin-top: 8px; }
+    button {
+      margin-top: 14px;
+      padding: 11px 16px;
+      border: none;
+      border-radius: 8px;
+      background: #ef4444;
+      color: white;
+      font-weight: bold;
+      cursor: pointer;
+    }
+    button.gris { background: #334155; margin-top: 0; }
+    ul { list-style: none; padding: 0; }
+    li {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      background: #0f172a;
+      padding: 9px 12px;
+      border-radius: 8px;
+      margin-top: 8px;
+    }
+    #estado { margin-top: 14px; font-weight: bold; }
+  </style>
+</head>
+<body>
+  <div class="caja">
+    <h1>🎄 Amigo Secreto Familiar</h1>
+    <p>Cada participante recibirá su asignación por correo electrónico.</p>
+
+    <label>Presupuesto sugerido</label>
+    <input id="presupuesto" placeholder="Ej: $10.000 o regalo a gusto" />
+
+    <label>Fecha del intercambio / videollamada</label>
+    <input id="fechaEvento" placeholder="Ej: 24 de diciembre" />
+
+    <label>Mensaje extra</label>
+    <textarea id="mensajeExtra" rows="2" placeholder="Ej: ¡Recuerden decir si es envío o regalo digital!"></textarea>
+
+    <label>Agregar participante</label>
+    <div class="fila">
+      <input id="nombre" placeholder="Nombre" />
+      <input id="email" type="email" placeholder="correo@ejemplo.com" />
+      <button type="button" class="gris" onclick="agregar()">Añadir</button>
+    </div>
+
+    <ul id="lista"></ul>
+
+    <button type="button" onclick="sortear()">✨ Realizar sorteo y enviar correos</button>
+    <div id="estado"></div>
+  </div>
+
+  <script>
+    let participantes = [];
+
+    function agregar() {
+      const nombre = document.getElementById("nombre").value.trim();
+      const email = document.getElementById("email").value.trim().toLowerCase();
+      if (!nombre || !email) return alert("Escribe nombre y correo.");
+      participantes.push({ nombre, email });
+      document.getElementById("nombre").value = "";
+      document.getElementById("email").value = "";
+      render();
+    }
+
+    function quitar(i) {
+      participantes.splice(i, 1);
+      render();
+    }
+
+    function render() {
+      document.getElementById("lista").innerHTML = participantes.map((p, i) => `
+        <li>
+          <span><strong>${p.nombre}</strong> (${p.email})</span>
+          <button type="button" class="gris" onclick="quitar(${i})">Quitar</button>
+        </li>
+      `).join("");
+    }
+
+    async function sortear() {
+      const estado = document.getElementById("estado");
+      if (participantes.length < 2) return alert("Agrega al menos 2 participantes.");
+      estado.textContent = "Enviando correos...";
+      try {
+        const res = await fetch("http://localhost:3000/api/sortear", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            participantes,
+            presupuesto: document.getElementById("presupuesto").value.trim(),
+            fechaEvento: document.getElementById("fechaEvento").value.trim(),
+            mensajeExtra: document.getElementById("mensajeExtra").value.trim()
+          })
+        });
+        const data = await res.json();
+        if (!data.ok) throw new Error(data.error);
+        estado.textContent = `✅ ¡Listo! Se enviaron ${data.enviados} correos.`;
+      } catch (err) {
+        estado.textContent = `❌ Error: ${err.message}`;
+      }
+    }
+  </script>
+</body>
+</html>
