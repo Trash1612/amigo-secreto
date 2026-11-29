@@ -1,56 +1,103 @@
 require("dotenv").config();
 const express = require("express");
 const cors = require("cors");
-const nodemailer = require("nodemailer");
+const path = require("path");
 
 const app = express();
+const PORT = process.env.PORT || 8080;
+
 app.use(cors());
 app.use(express.json());
 app.use(express.static(__dirname));
 
-app.post("/api/sortear", async (req, res) => {
-  try {
-    const { participantes, presupuesto, fechaEvento, mensajeExtra } = req.body;
-    if (!participantes || participantes.length < 2) {
-      return res.status(400).json({ ok: false, error: "Faltan participantes." });
-    }
-
-  const transporter = nodemailer.createTransport({
-  host: "smtp.gmail.com",
-  port: 587,
-  secure: false,
-  requireTLS: true,
-  connectionTimeout: 10000,
-  auth: {
-    user: process.env.EMAIL_USER,
-    pass: process.env.EMAIL_PASS,
-  },
+app.get("/", (req, res) => {
+  res.sendFile(path.join(__dirname, "index.html"));
 });
 
-    const receptores = [...participantes];
+function sortearSinAutoasignacion(lista) {
+  const n = lista.length;
+  if (n < 2) return [...lista];
+
+  for (let intento = 0; intento < 50; intento++) {
+    const receptores = [...lista];
     for (let i = receptores.length - 1; i > 0; i--) {
       const j = Math.floor(Math.random() * (i + 1));
       [receptores[i], receptores[j]] = [receptores[j], receptores[i]];
     }
 
-    for (let i = 0; i < participantes.length; i++) {
-      const giver = participantes[i];
-      const receiver = receptores[i];
-      await transporter.sendMail({
-        from: `"Cartero Amigo Secreto" <${process.env.EMAIL_USER}>`,
-        to: giver.email,
-        subject: "Tu Amigo Secreto de Navidad",
-        html: `<p>Hola <strong>${giver.nombre}</strong>, te toco: <strong>${receiver.nombre}</strong>.</p><p>Presupuesto: ${presupuesto || "A definir"} | Fecha: ${fechaEvento || "Por confirmar"}</p><p>${mensajeExtra || ""}</p>`,
+    const tieneAuto = lista.some(
+      (persona, idx) =>
+        persona.email.trim().toLowerCase() ===
+        receptores[idx].email.trim().toLowerCase()
+    );
+
+    if (!tieneAuto) {
+      return receptores;
+    }
+  }
+
+  // Fallback determinista: desplaza en 1 posición (garantiza 0 auto-asignaciones)
+  return lista.map((_, idx) => lista[(idx + 1) % n]);
+}
+
+app.post("/api/sortear", async (req, res) => {
+  try {
+    const { participantes, presupuesto, fechaEvento, mensajeExtra } = req.body;
+
+    if (!Array.isArray(participantes) || participantes.length < 2) {
+      return res
+        .status(400)
+        .json({ ok: false, error: "Agrega al menos 2 participantes." });
+    }
+
+    if (!process.env.RESEND_API_KEY) {
+      return res.status(500).json({
+        ok: false,
+        error: "Falta configurar RESEND_API_KEY en Railway.",
       });
     }
 
-    res.json({ ok: true, enviados: participantes.length });
+    const receptores = sortearSinAutoasignacion(participantes);
+
+    for (let i = 0; i < participantes.length; i++) {
+      const giver = participantes[i];
+      const receiver = receptores[i];
+
+      const cuerpoTexto =
+        `Hola ${giver.nombre}, te tocó regalarle a: ${receiver.nombre}.\n` +
+        (presupuesto ? `Presupuesto: ${presupuesto}\n` : "") +
+        (fechaEvento ? `Fecha: ${fechaEvento}\n` : "") +
+        (mensajeExtra ? `Mensaje: ${mensajeExtra}\n` : "");
+
+      const respuesta = await fetch("https://api.resend.com/emails", {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          Authorization: `Bearer ${process.env.RESEND_API_KEY}`,
+        },
+        body: JSON.stringify({
+          from: "Amigo Secreto <onboarding@resend.dev>",
+          to: [giver.email.trim()],
+          subject: `Tu Amigo Secreto${presupuesto ? ` (${presupuesto})` : ""}`,
+          text: cuerpoTexto,
+        }),
+      });
+
+      if (!respuesta.ok) {
+        const detalle = await respuesta.text();
+        throw new Error(`Error Resend: ${detalle}`);
+      }
+    }
+
+    return res.json({ ok: true, enviados: participantes.length });
   } catch (err) {
-    res.status(400).json({ ok: false, error: err.message });
+    console.error("Error en /api/sortear:", err);
+    return res
+      .status(500)
+      .json({ ok: false, error: err.message || "Error al enviar correos." });
   }
 });
 
-const PORT = process.env.PORT || 3000;
-app.listen(PORT, () => {
-  console.log("Servidor corriendo en puerto " + PORT);
+app.listen(PORT, "0.0.0.0", () => {
+  console.log(`Servidor corriendo en puerto ${PORT}`);
 });
