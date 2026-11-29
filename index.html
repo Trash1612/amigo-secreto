@@ -114,16 +114,16 @@
       if (participantes.length < 2) return alert("Agrega al menos 2 participantes.");
       estado.textContent = "Enviando correos...";
       try {
-        const res = await fetch('/sortear', {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({
-            participantes,
-            presupuesto: document.getElementById("presupuesto").value.trim(),
-            fechaEvento: document.getElementById("fechaEvento").value.trim(),
-            mensajeExtra: document.getElementById("mensajeExtra").value.trim()
-          })
-        });
+       const res = await fetch('/api/sortear', {
+  method: "POST",
+  headers: { "Content-Type": "application/json" },
+  body: JSON.stringify({
+    participantes,
+    presupuesto: document.getElementById("presupuesto").value.trim(),
+    fechaEvento: document.getElementById("fechaEvento").value.trim(),
+    mensajeExtra: document.getElementById("mensajeExtra").value.trim()
+  })
+});
         const data = await res.json();
         if (!data.ok) throw new Error(data.error);
         estado.textContent = `✅ ¡Listo! Se enviaron ${data.enviados} correos.`;
