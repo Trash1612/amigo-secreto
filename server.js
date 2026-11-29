@@ -36,7 +36,6 @@ function sortearSinAutoasignacion(lista) {
     }
   }
 
-  // Fallback determinista: desplaza en 1 posición (garantiza 0 auto-asignaciones)
   return lista.map((_, idx) => lista[(idx + 1) % n]);
 }
 
@@ -50,10 +49,10 @@ app.post("/api/sortear", async (req, res) => {
         .json({ ok: false, error: "Agrega al menos 2 participantes." });
     }
 
-    if (!process.env.RESEND_API_KEY) {
+    if (!process.env.BREVO_API_KEY || !process.env.SENDER_EMAIL) {
       return res.status(500).json({
         ok: false,
-        error: "Falta configurar RESEND_API_KEY en Railway.",
+        error: "Falta configurar BREVO_API_KEY o SENDER_EMAIL en Railway.",
       });
     }
 
@@ -69,23 +68,31 @@ app.post("/api/sortear", async (req, res) => {
         (fechaEvento ? `Fecha: ${fechaEvento}\n` : "") +
         (mensajeExtra ? `Mensaje: ${mensajeExtra}\n` : "");
 
-      const respuesta = await fetch("https://api.resend.com/emails", {
+      const respuesta = await fetch("https://api.brevo.com/v3/smtp/email", {
         method: "POST",
         headers: {
           "Content-Type": "application/json",
-          Authorization: `Bearer ${process.env.RESEND_API_KEY}`,
+          "api-key": process.env.BREVO_API_KEY,
         },
         body: JSON.stringify({
-          from: "Amigo Secreto <onboarding@resend.dev>",
-          to: [giver.email.trim()],
+          sender: {
+            name: "Amigo Secreto",
+            email: process.env.SENDER_EMAIL.trim(),
+          },
+          to: [
+            {
+              email: giver.email.trim(),
+              name: giver.nombre.trim(),
+            },
+          ],
           subject: `Tu Amigo Secreto${presupuesto ? ` (${presupuesto})` : ""}`,
-          text: cuerpoTexto,
+          textContent: cuerpoTexto,
         }),
       });
 
       if (!respuesta.ok) {
         const detalle = await respuesta.text();
-        throw new Error(`Error Resend: ${detalle}`);
+        throw new Error(`Error Brevo: ${detalle}`);
       }
     }
 
