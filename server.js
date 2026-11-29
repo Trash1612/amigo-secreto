@@ -15,13 +15,17 @@ app.post("/api/sortear", async (req, res) => {
       return res.status(400).json({ ok: false, error: "Faltan participantes." });
     }
 
-    const transporter = nodemailer.createTransport({
-      service: "gmail",
-      auth: {
-        user: process.env.EMAIL_USER,
-        pass: process.env.EMAIL_PASS,
-      },
-    });
+  const transporter = nodemailer.createTransport({
+  host: "smtp.gmail.com",
+  port: 587,
+  secure: false,
+  requireTLS: true,
+  connectionTimeout: 10000,
+  auth: {
+    user: process.env.EMAIL_USER,
+    pass: process.env.EMAIL_PASS,
+  },
+});
 
     const receptores = [...participantes];
     for (let i = receptores.length - 1; i > 0; i--) {
